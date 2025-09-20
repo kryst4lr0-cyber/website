@@ -1,0 +1,195 @@
+echo "# website" >> README.md
+git init
+git add README.md
+git commit -m "first commit"
+git branch -M main
+git remote add origin https://github.com/kryst4lr0-cyber/website.git
+git push -u origin main
+import React, { useEffect, useState, useRef } from "react";
+
+// Simple client-side profanity & link filter (prototype). Replace/extend on server. const BAD_WORDS = ["badword","idiot","stupid"]; // example placeholders const LINK_REGEX = /(https?:)?//[\w.-]+/i;
+
+const nowISO = () => new Date().toISOString();
+
+export default function App() { const [route, setRoute] = useState("home"); const [posts, setPosts] = useState(() => { try { return JSON.parse(localStorage.getItem("istg_posts")) || samplePosts(); } catch(e){return samplePosts();} }); const [user, setUser] = useState(() => JSON.parse(localStorage.getItem("istg_user")) || { anonName: null }); const [showAuth, setShowAuth] = useState(false); const [query, setQuery] = useState(""); const [settingsOpen, setSettingsOpen] = useState(false); const [lastPostAt, setLastPostAt] = useState(() => localStorage.getItem("istg_last_post_at") || null); const postInputRef = useRef(); const [message, setMessage] = useState(null);
+
+useEffect(() => { localStorage.setItem("istg_posts", JSON.stringify(posts)); }, [posts]); useEffect(() => { localStorage.setItem("istg_user", JSON.stringify(user)); }, [user]);
+
+function samplePosts(){ return [ { id: 'p1', text: "Confession: I pretended to study but watched k-dramas instead.", createdAt: nowISO(), likes:0, comments:[], flagged:false }, { id: 'p2', text: "Shoutout to the person who left a note in the locker. You made my day.", createdAt: nowISO(), likes:2, comments:[], flagged:false } ]; }
+
+function sanitizeAndCheck(text){ if(!text || typeof text !== 'string') return {ok:false, reason:'Empty post.'}; const lowered = text.toLowerCase(); for(const w of BAD_WORDS){ if(lowered.includes(w)) return {ok:false, reason:'Contains disallowed words.'}; } if(LINK_REGEX.test(text)) return {ok:false, reason:'Links are not allowed.'}; if(text.length > 1000) return {ok:false, reason:'Too long.'}; return {ok:true}; }
+
+function canPostNow(){ if(!lastPostAt) return true; const last = new Date(lastPostAt); const diff = Date.now() - last.getTime(); // simple client-side rate limit: 20 seconds between posts return diff > 20_000; }
+
+function handleCreatePost(e){ e.preventDefault(); const text = postInputRef.current.value.trim(); const check = sanitizeAndCheck(text); if(!check.ok){ setMessage({type:'error', text:check.reason}); return; } if(!canPostNow()){ setMessage({type:'error', text:'You are posting too fast. Please wait a bit.'}); return; }
+
+const newPost = { id:'p_'+Math.random().toString(36).slice(2,9), text, createdAt: nowISO(), likes:0, comments:[], flagged:false };
+setPosts(prev => [newPost, ...prev]);
+const now = new Date().toISOString();
+setLastPostAt(now);
+localStorage.setItem('istg_last_post_at', now);
+postInputRef.current.value = '';
+setMessage({type:'success', text:'Posted anonymously.'});
+
+}
+
+function toggleLike(id){ setPosts(prev => prev.map(p=>p.id===id?{...p, likes:p.likes+1}:p)); }
+
+function addComment(id, comment){ const check = sanitizeAndCheck(comment); if(!check.ok){ setMessage({type:'error', text:check.reason}); return; } setPosts(prev => prev.map(p=>p.id===id?{...p, comments:[...p.comments, {id:'c_'+Math.random().toString(36).slice(2,6), text:comment, at:nowISO()}]}:p)); }
+
+function flagPost(id){ setPosts(prev => prev.map(p=>p.id===id?{...p, flagged:true}:p)); setMessage({type:'info', text:'Post flagged for review.'}); }
+
+function handleSignup(anonName){ // anonymous signup: only an anonymous handle; no password required for prototype const name = anonName || ('anon_'+Math.random().toString(36).slice(2,6)); setUser({ anonName:name }); setShowAuth(false); setMessage({type:'success', text:Signed in as ${name} (anonymous).}); }
+
+function handleLogout(){ setUser({anonName:null}); setMessage({type:'info', text:'Signed out.'}); }
+
+function filteredPosts(){ const list = posts.filter(p=> !query ? true : (p.text.toLowerCase().includes(query.toLowerCase()))); return list; }
+
+return ( <div className="min-h-screen font-sans bg-[radial-gradient(ellipse_at_top_right,_#9b59b6,_#5a2a83)] text-gray-900">
+
+{/* Top bar */}
+  <header className="p-4 flex items-center justify-between max-w-5xl mx-auto">
+    <div className="flex items-center gap-3">
+      <Logo />
+      <div className="text-white">
+        <h1 className="text-2xl font-bold leading-tight">iStG</h1>
+        <div className="text-sm opacity-80">Confess it on iStG. Anonymously. Right here. Right now.</div>
+      </div>
+    </div>
+
+    <nav className="flex items-center gap-2">
+      {['home','about','profile','contact'].map(r=> (
+        <button key={r} onClick={()=>setRoute(r)} className={`px-3 py-2 rounded-xl shadow-sm bg-white/10 text-white text-sm hover:scale-105 transition ${route===r? 'ring-2 ring-white/40':''}`}>{capitalize(r)}</button>
+      ))}
+
+      <div className="ml-2 flex items-center gap-2">
+        <button onClick={()=>setShowAuth(true)} className="px-3 py-2 rounded-full bg-white text-purple-700 font-semibold">{user.anonName ? 'Account' : 'Sign up'}</button>
+        <button onClick={()=>setSettingsOpen(true)} aria-label="Settings" className="px-2 py-2 rounded-md bg-white/20 text-white">⚙️</button>
+      </div>
+    </nav>
+  </header>
+
+  <main className="max-w-5xl mx-auto p-6 grid grid-cols-1 md:grid-cols-3 gap-6">
+    {/* Left column - stickers / sidebar */}
+    <aside className="hidden md:block md:col-span-1">
+      <StickerBoard />
+      <div className="mt-6 p-4 bg-white/5 rounded-2xl backdrop-blur-sm">
+        <h3 className="text-white font-semibold">Search</h3>
+        <div className="mt-2 flex gap-2">
+          <input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search confessions" className="flex-1 rounded-lg px-3 py-2 bg-white/10 placeholder-white/60 text-white" />
+          <button onClick={()=>setQuery('')} className="px-3 py-2 bg-white/20 rounded-lg text-white">Clear</button>
+        </div>
+        <div className="text-xs mt-2 text-white/70">Search posts by keyword. Links and harmful words are blocked for safety.</div>
+      </div>
+    </aside>
+
+    {/* Middle column - main feed */}
+    <section className="md:col-span-2">
+      {route === 'home' && (
+        <div>
+          <Hero user={user} onOpenAuth={()=>setShowAuth(true)} />
+
+          <div className="mt-6 p-4 rounded-2xl bg-white/5 backdrop-blur-sm">
+            <form onSubmit={handleCreatePost}>
+              <textarea ref={postInputRef} placeholder="Share something anonymous..." className="w-full min-h-[80px] p-3 rounded-lg bg-white/10 text-white placeholder-white/60"></textarea>
+              <div className="flex items-center justify-between mt-3">
+                <div className="text-xs text-white/70">Posting as: <strong>{user.anonName || 'Anonymous'}</strong></div>
+                <div className="flex gap-2 items-center">
+                  <button type="submit" className="px-4 py-2 rounded-xl bg-white text-purple-700 font-semibold">Post</button>
+                  <button type="button" onClick={()=>{ postInputRef.current.value=''; setMessage(null); }} className="px-3 py-2 rounded-xl bg-white/10 text-white">Clear</button>
+                </div>
+              </div>
+            </form>
+            {message && <div className={`mt-3 text-sm p-2 rounded ${message.type==='error'?'bg-red-200 text-red-800':'bg-green-100 text-green-800'}`}>{message.text}</div>}
+          </div>
+
+          <div className="mt-6 space-y-4">
+            {filteredPosts().map(p=> (
+              <PostCard key={p.id} post={p} onLike={()=>toggleLike(p.id)} onAddComment={(c)=>addComment(p.id,c)} onFlag={()=>flagPost(p.id)} />
+            ))}
+            {filteredPosts().length===0 && <div className="text-white/70 p-6 rounded-lg bg-white/5">No posts found. Try a different search or create the first confession!</div>}
+          </div>
+        </div>
+      )}
+
+      {route === 'about' && (
+        <div className="p-6 rounded-2xl bg-white/5 text-white">
+          <h2 className="text-2xl font-bold">About iStG</h2>
+          <p className="mt-3">iStG is a playful, anonymous confessions platform designed for students. The site encourages honest sharing while applying safety checks and moderation. This prototype demonstrates UI and client-side safety patterns. For live deployments, server-side moderation, authentication, and abuse protection are required.</p>
+        </div>
+      )}
+
+      {route === 'profile' && (
+        <div className="p-6 rounded-2xl bg-white/5 text-white">
+          <h2 className="text-2xl font-bold">Profile</h2>
+          <p className="mt-2">Handle: <strong>{user.anonName || 'Anonymous'}</strong></p>
+          <div className="mt-4 flex gap-2">
+            <button onClick={()=>setShowAuth(true)} className="px-4 py-2 rounded-xl bg-white text-purple-700">Manage account</button>
+            <button onClick={handleLogout} className="px-4 py-2 rounded-xl bg-white/10 text-white">Sign out</button>
+          </div>
+        </div>
+      )}
+
+      {route === 'contact' && (
+        <div className="p-6 rounded-2xl bg-white/5 text-white">
+          <h2 className="text-2xl font-bold">Contact</h2>
+          <p className="mt-2">For help or to report abuse, use the form below. Reports are anonymous.</p>
+          <ContactForm onSend={(data)=>{ console.log('contact',data); setMessage({type:'success', text:'Report sent (simulated).'}); }} />
+        </div>
+      )}
+    </section>
+
+  </main>
+
+  {/* Footer */}
+  <footer className="py-6 text-center text-white/70">
+    <div>© {new Date().getFullYear()} iStG — built with ❤️ for prototyping. Not for production without server safeguards.</div>
+  </footer>
+
+  {/* Auth modal */}
+  {showAuth && <AuthModal onClose={()=>setShowAuth(false)} onSignup={handleSignup} />}
+
+  {/* Settings drawer */}
+  {settingsOpen && <SettingsDrawer onClose={()=>setSettingsOpen(false)} onToggle={() => { /* placeholder */ }} />}
+</div>
+
+); }
+
+/* ---------- Helper small components ---------- */
+
+function Logo(){ return ( <div className="w-14 h-14 rounded-xl bg-white/10 p-2 flex items-center justify-center ring-1 ring-white/10"> <div className="text-white font-bold">iS</div> </div> ); }
+
+function Hero({user,onOpenAuth}){ return ( <div className="rounded-2xl p-6 bg-[url('data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'600\' height=\'200\'><rect width=\'100%\' height=\'100%\' fill=\'%23965aaf%27/></svg>')] bg-cover text-white"> <div className="flex items-start gap-4"> <div className="flex-1"> <h2 className="text-3xl font-bold">Confess it on <span className="underline decoration-white/40">iStG</span>. Anonymously. Right here. Right now.</h2> <p className="mt-2 text-sm opacity-90">Join our playful community — stickers, doodles, and vintage locker vibes included.</p> <div className="mt-4 flex gap-3"> <button onClick={onOpenAuth} className="px-4 py-2 rounded-xl bg-white text-purple-700 font-semibold">Sign up (anonymous)</button> <button className="px-4 py-2 rounded-xl bg-white/10 text-white">Explore posts</button> </div> </div> <div className="w-36 hidden sm:block"> <StickerStack /> </div> </div> </div> ); }
+
+function StickerBoard(){ return ( <div className="p-4 rounded-2xl bg-white/5 text-white"> <h3 className="font-semibold">Locker stickers</h3> <div className="mt-3 grid grid-cols-2 gap-2"> {['🌸','📞','💌','🎧'].map((s,i)=>(<div key={i} className="p-3 bg-white/5 rounded-lg text-center">{s}</div>))} </div> <div className="mt-4 text-xs text-white/70">Tap a sticker to decorate your posts (prototype).</div> </div> ); }
+
+function StickerStack(){ return ( <div className="space-y-2"> <div className="p-2 rounded-lg bg-white/10">📼 Vintage tape</div> <div className="p-2 rounded-lg bg-white/10">✉️ Sticky note</div> <div className="p-2 rounded-lg bg-white/10">🎀 Polaroid</div> </div> ); }
+
+function PostCard({post, onLike, onAddComment, onFlag}){ const [showComment, setShowComment] = useState(false); const cRef = useRef(); return ( <article className="p-4 rounded-2xl bg-white/6 text-white"> <div className="flex justify-between items-start"> <div> <div className="text-sm text-white/80">Anonymous</div> <div className="mt-1 text-lg font-medium">{post.text}</div> <div className="text-xs text-white/60 mt-2">{new Date(post.createdAt).toLocaleString()}</div> </div> <div className="flex flex-col items-end gap-2"> <div className="text-sm">{post.likes}</div> <div className="flex gap-2"> <button onClick={onLike} className="px-2 py-1 rounded-md bg-white/10">Like</button> <button onClick={()=>setShowComment(s=>!s)} className="px-2 py-1 rounded-md bg-white/10">Comment</button> <button onClick={onFlag} className="px-2 py-1 rounded-md bg-white/10">Flag</button> </div> </div> </div>
+
+{showComment && (
+    <div className="mt-3">
+      <div className="flex gap-2">
+        <input ref={cRef} placeholder="Write a kind comment" className="flex-1 rounded-lg px-3 py-2 bg-white/10 placeholder-white/60" />
+        <button onClick={()=>{ if(cRef.current) { onAddComment(cRef.current.value); cRef.current.value=''; } }} className="px-3 py-2 rounded-lg bg-white text-purple-700">Send</button>
+      </div>
+    </div>
+  )}
+
+  {post.comments && post.comments.length>0 && (
+    <div className="mt-3 space-y-2">
+      {post.comments.map(c=> (<div key={c.id} className="text-sm text-white/80">• {c.text} <span className="text-xs text-white/50">{new Date(c.at).toLocaleString()}</span></div>))}
+    </div>
+  )}
+</article>
+
+); }
+
+function ContactForm({onSend}){ const nameRef = useRef(); const msgRef = useRef(); return ( <form onSubmit={(e)=>{ e.preventDefault(); onSend({name:nameRef.current.value, msg:msgRef.current.value}); nameRef.current.value=''; msgRef.current.value=''; }} className="mt-4 space-y-3"> <input ref={nameRef} placeholder="Your name (optional)" className="w-full rounded-lg px-3 py-2 bg-white/10 text-white" /> <textarea ref={msgRef} placeholder="Report or message" className="w-full rounded-lg px-3 py-2 bg-white/10 text-white min-h-[80px]"></textarea> <div className="flex gap-2"> <button type="submit" className="px-4 py-2 rounded-xl bg-white text-purple-700">Send</button> </div> </form> ); }
+
+function AuthModal({onClose,onSignup}){ const ref = useRef(); return ( <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"> <div className="bg-white p-6 rounded-2xl w-[420px]"> <h3 className="text-lg font-bold">Create an anonymous handle</h3> <p className="text-sm text-gray-600 mt-1">Pick a nickname (no identifying info). This site encourages anonymity for safety.</p> <input ref={ref} placeholder="e.g. locker_92" className="mt-4 w-full px-3 py-2 rounded-lg border" /> <div className="mt-4 flex justify-end gap-2"> <button onClick={onClose} className="px-3 py-2">Cancel</button> <button onClick={()=>onSignup(ref.current.value)} className="px-3 py-2 rounded-xl bg-purple-600 text-white">Create</button> </div> </div> </div> ); }
+
+function SettingsDrawer({onClose}){ return ( <div className="fixed right-0 top-0 h-full w-[320px] bg-white/5 p-4 z-40 backdrop-blur-sm"> <div className="flex justify-between items-center"> <h4 className="text-white font-semibold">Settings</h4> <button onClick={onClose} className="text-white/80">Close</button> </div> <div className="mt-4 text-white/80 text-sm"> <div className="py-2">• Safety: Client-side filters active. Server-side moderation required for production.</div> <div className="py-2">• Privacy: Posts are anonymous here. Consider legal reporting & abuse workflows in production.</div> </div> </div> ); }
+
+function capitalize(s){ return s.charAt(0).toUpperCase()+s.slice(1); }
+
